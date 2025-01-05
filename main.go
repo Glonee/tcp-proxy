@@ -5,51 +5,24 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"path/filepath"
-	"runtime"
 
 	"github.com/Glonee/tcp-proxy/handler"
+	"github.com/Glonee/tcp-proxy/utils"
 	"github.com/quic-go/quic-go/http3"
 	"github.com/quic-go/webtransport-go"
 	"golang.org/x/crypto/acme"
 	"golang.org/x/crypto/acme/autocert"
 )
 
-func homeDir() string {
-	if runtime.GOOS == "windows" {
-		return os.Getenv("HOMEDRIVE") + os.Getenv("HOMEPATH")
-	}
-	if h := os.Getenv("HOME"); h != "" {
-		return h
-	}
-	return "/"
-}
-
-func cacheDir() string {
-	const base = "golang-autocert"
-	switch runtime.GOOS {
-	case "darwin":
-		return filepath.Join(homeDir(), "Library", "Caches", base)
-	case "windows":
-		for _, ev := range []string{"APPDATA", "CSIDL_APPDATA", "TEMP", "TMP"} {
-			if v := os.Getenv(ev); v != "" {
-				return filepath.Join(v, base)
-			}
-		}
-		// Worst case:
-		return filepath.Join(homeDir(), base)
-	}
-	if xdg := os.Getenv("XDG_CACHE_HOME"); xdg != "" {
-		return filepath.Join(xdg, base)
-	}
-	return filepath.Join(homeDir(), ".cache", base)
-}
-
 func main() {
+	if len(os.Args) != 2 {
+		log.Fatalf("Usage: %s <domain>", os.Args[0])
+	}
+	domain := os.Args[1]
 	manager := autocert.Manager{
 		Prompt:     autocert.AcceptTOS,
-		HostPolicy: autocert.HostWhitelist("mc.glonee.dev"),
-		Cache:      autocert.DirCache(cacheDir()),
+		HostPolicy: autocert.HostWhitelist(domain),
+		Cache:      autocert.DirCache(utils.CacheDir("golang-autocert")),
 	}
 	s := webtransport.Server{
 		H3: http3.Server{
@@ -64,6 +37,7 @@ func main() {
 		},
 	}
 	http.Handle("/", &handler.ConnHandler{WebTransportServer: &s})
+	go http.Serve(manager.Listener(), nil)
 	err := s.ListenAndServe()
 	if err != nil {
 		log.Printf("ListenAndServe: %v", err)

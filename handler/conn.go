@@ -19,6 +19,9 @@ type ConnHandler struct {
 }
 
 func (h *ConnHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Proto != "HTTP/3.0" && r.Proto != "webtransport" {
+		return
+	}
 	sig := r.Header.Get("X-Request-Sig")
 	msg := r.Header.Get("X-Request-Msg")
 	if sig == "" || msg == "" {
@@ -66,10 +69,10 @@ func (h *ConnHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer sess.CloseWithError(0, "server closed")
-	ServerStream(sess, listener)
+	ServeStream(sess, listener)
 }
 
-func ServerStream(session *webtransport.Session, listener *net.TCPListener) {
+func ServeStream(session *webtransport.Session, listener *net.TCPListener) {
 	tcpConnChan := make(chan *net.TCPConn)
 	done := make(chan struct{})
 	go func() {
