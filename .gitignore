@@ -5,3 +5,4 @@ priv.key
 .idea
 tcp-proxy
 *.pem
+*.sig

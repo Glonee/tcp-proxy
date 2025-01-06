@@ -22,31 +22,31 @@ func (h *ConnHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Proto != "HTTP/3.0" && r.Proto != "webtransport" {
 		return
 	}
-	sig := r.Header.Get("X-Request-Sig")
 	msg := r.Header.Get("X-Request-Msg")
-	if sig == "" || msg == "" {
-		log.Printf("missing signature or message")
+	if msg == "" {
+		log.Printf("missing sign message")
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	if ok, err := secret.VerifyBase64(msg, sig); err != nil || !ok {
-		log.Printf("failed to verify request: %v", err)
+	name, ok := secret.VerifyRaw(msg)
+	if !ok {
+		log.Printf("failed to verify sign message")
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
 	h.mu.Lock()
-	if _, ok := h.conns[msg]; ok {
+	if _, ok := h.conns[name]; ok {
 		h.mu.Unlock()
-		log.Printf("connection already exists, msg=%s", msg)
+		log.Printf("connection already exists, name=%s", name)
 		w.WriteHeader(http.StatusConflict)
 		return
 	}
-	h.conns[msg] = struct{}{}
+	h.conns[name] = struct{}{}
 	h.mu.Unlock()
 	defer func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
-		delete(h.conns, msg)
+		delete(h.conns, name)
 	}()
 
 	var tcpAddr *net.TCPAddr
