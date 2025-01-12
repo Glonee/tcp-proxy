@@ -3,8 +3,6 @@ package main
 import (
 	"crypto/ed25519"
 	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"log"
@@ -13,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Glonee/tcp-proxy/model"
+	"github.com/Glonee/tcp-proxy/secret"
 )
 
 func main() {
@@ -38,30 +37,16 @@ func main() {
 		UserName:  username,
 		ExpiredAt: edxpiredAt,
 	}
-	msgBytes, err := json.Marshal(msg)
+	sigStr, err := secret.GenerateSig(privKey, msg)
 	if err != nil {
-		log.Fatalf("Failed to marshal message: %v", err)
+		log.Fatalf("Failed to create signature file: %v", err)
 	}
-	signature := ed25519.Sign(privKey, msgBytes)
-
 	file, err := os.Create(username + ".sig")
 	if err != nil {
 		log.Fatalf("Failed to create signature file: %v", err)
 	}
 	defer file.Close()
-
-	_, err = base64.NewEncoder(base64.RawStdEncoding, file).Write(msgBytes)
-	if err != nil {
-		log.Fatalf("Failed to encode message: %v", err)
-	}
-	_, err = file.WriteString(".")
-	if err != nil {
-		log.Fatalf("Failed to write separator: %v", err)
-	}
-	_, err = base64.NewEncoder(base64.RawStdEncoding, file).Write(signature)
-	if err != nil {
-		log.Fatalf("Failed to encode signature: %v", err)
-	}
+	file.WriteString(sigStr)
 }
 
 func readPemFile(filename string) (ed25519.PrivateKey, error) {

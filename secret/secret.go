@@ -31,16 +31,16 @@ func Verify(message, sig []byte) bool {
 	return ed25519.Verify(publicKey, message, sig)
 }
 
-func VerifyBase64(message, sig string) (bool, error) {
+func VerifyBase64(message, sig string) ([]byte, bool, error) {
 	msg, err := base64.RawStdEncoding.DecodeString(message)
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
 	signature, err := base64.RawStdEncoding.DecodeString(sig)
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
-	return Verify(msg, signature), nil
+	return msg, Verify(msg, signature), nil
 }
 
 func VerifyRaw(rawMsg string) (string, bool) {
@@ -51,22 +51,18 @@ func VerifyRaw(rawMsg string) (string, bool) {
 	if len(msgs[0]) == 0 || len(msgs[1]) == 0 {
 		return "", false
 	}
-	msg, err := base64.RawStdEncoding.DecodeString(msgs[0])
-	if err != nil {
+
+	msg, ok, err := VerifyBase64(msgs[0], msgs[1])
+	if !ok || err != nil {
 		return "", false
 	}
-	signature, err := base64.RawStdEncoding.DecodeString(msgs[1])
-	if err != nil {
-		return "", false
-	}
-	if ok := Verify(msg, signature); !ok {
-		return "", false
-	}
+
 	var msgBlock model.MessageBlock
 	err = json.Unmarshal(msg, &msgBlock)
 	if err != nil {
 		return "", false
 	}
+
 	if time.Now().Unix() >= msgBlock.ExpiredAt {
 		return "", false
 	}

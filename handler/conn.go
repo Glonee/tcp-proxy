@@ -19,7 +19,7 @@ type ConnHandler struct {
 }
 
 func (h *ConnHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Proto != "HTTP/3.0" && r.Proto != "webtransport" {
+	if r.Method != http.MethodConnect || r.Proto != "webtransport" {
 		return
 	}
 	msg := r.Header.Get("X-Request-Msg")
