@@ -39,7 +39,7 @@ func TestMain(m *testing.M) {
 	}
 	s := webtransport.Server{
 		H3: http3.Server{
-			Addr: ":443",
+			Addr: ":45678",
 			TLSConfig: &tls.Config{
 				Certificates: []tls.Certificate{{
 					Certificate: [][]byte{cert.Raw},
@@ -72,7 +72,7 @@ func TestConnect(t *testing.T) {
 	header := make(http.Header)
 	header.Add("X-Request-Msg", sig)
 	header.Add("X-Port", "25565")
-	resp, sess, err := dialer.Dial(context.Background(), "https://localhost:443", header)
+	resp, sess, err := dialer.Dial(context.Background(), "https://localhost:45678", header)
 	require.NoError(err)
 	defer resp.Body.Close()
 	var buf [32]byte
