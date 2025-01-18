@@ -41,6 +41,9 @@ func (h *ConnHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusConflict)
 		return
 	}
+	if h.conns == nil {
+		h.conns = make(map[string]struct{})
+	}
 	h.conns[name] = struct{}{}
 	h.mu.Unlock()
 	defer func() {
@@ -50,7 +53,7 @@ func (h *ConnHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	var tcpAddr *net.TCPAddr
-	if port, err := strconv.Atoi(r.Header.Get("X-Port")); err != nil && port != 0 {
+	if port, err := strconv.Atoi(r.Header.Get("X-Port")); err == nil && port != 0 {
 		tcpAddr = &net.TCPAddr{Port: port}
 	}
 	listener, err := net.ListenTCP("tcp", tcpAddr)
@@ -100,6 +103,8 @@ func ServeStream(session *webtransport.Session, listener *net.TCPListener) {
 				continue
 			}
 			go func() {
+				// the peer can know the stream exists only if it received something from it
+				stream.Write([]byte{0})
 				err := utils.Pipe(conn, stream)
 				if err != nil {
 					log.Printf("failed to pipe: %v", err)

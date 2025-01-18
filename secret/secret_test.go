@@ -10,11 +10,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var privateKey ed25519.PrivateKey
-
 func TestMain(m *testing.M) {
 	oldPub := publicKey
-	publicKey, privateKey, _ = ed25519.GenerateKey(rand.Reader)
+	var err error
+	publicKey, privateKey, err = ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		panic(err)
+	}
 	m.Run()
 	publicKey = oldPub
 }
@@ -22,7 +24,7 @@ func TestMain(m *testing.M) {
 func TestSecret(t *testing.T) {
 	require := require.New(t)
 	// test leagal sig
-	sig, err := GenerateSig(privateKey, &model.MessageBlock{
+	sig, err := GenerateSig(&model.MessageBlock{
 		UserName:  "test",
 		ExpiredAt: time.Now().Add(time.Hour).Unix(),
 	})
@@ -32,7 +34,7 @@ func TestSecret(t *testing.T) {
 	require.Equal("test", username)
 
 	// test expired sig
-	sig, err = GenerateSig(privateKey, &model.MessageBlock{
+	sig, err = GenerateSig(&model.MessageBlock{
 		UserName:  "test",
 		ExpiredAt: time.Now().Add(-time.Hour).Unix(),
 	})
@@ -44,7 +46,8 @@ func TestSecret(t *testing.T) {
 	// test illegal sig
 	_, otherSecretKey, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(err)
-	sig, err = GenerateSig(otherSecretKey, &model.MessageBlock{
+	privateKey = otherSecretKey
+	sig, err = GenerateSig(&model.MessageBlock{
 		UserName:  "test",
 		ExpiredAt: time.Now().Add(time.Hour).Unix(),
 	})
