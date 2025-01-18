@@ -41,10 +41,7 @@ func GenerateSig(msg *model.MessageBlock) (string, error) {
 	if err = enc.Close(); err != nil {
 		return "", err
 	}
-	_, err = str.WriteString(".")
-	if err != nil {
-		return "", err
-	}
+	str.WriteString(".") //nolint:errcheck
 	enc = base64.NewEncoder(base64.RawStdEncoding, &str)
 	_, err = enc.Write(signature)
 	if err != nil {

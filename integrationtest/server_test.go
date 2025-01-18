@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"fmt"
 	"net"
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
@@ -75,6 +77,7 @@ func TestConnect(t *testing.T) {
 	resp, sess, err := dialer.Dial(context.Background(), "https://localhost:45678", header)
 	require.NoError(err)
 	defer resp.Body.Close()
+	defer sess.CloseWithError(0, "client closed")
 	var buf [32]byte
 	n, err := resp.Body.Read(buf[:])
 	require.NoError(err)
@@ -128,4 +131,120 @@ func TestConnect(t *testing.T) {
 	n, err = stream.Read(buffer[:])
 	require.NoError(err)
 	require.Equal(string(buffer[:n]), "foo")
+}
+
+func TestUserConflict(t *testing.T) {
+	require := require.New(t)
+	sig, err := secret.GenerateSig(&model.MessageBlock{
+		UserName:  "test",
+		ExpiredAt: time.Now().Add(time.Hour).Unix(),
+	})
+	require.NoError(err)
+
+	header := make(http.Header)
+	header.Add("X-Request-Msg", sig)
+	header.Add("X-Port", "25565")
+	resp, sess, err := dialer.Dial(context.Background(), "https://localhost:45678", header)
+	require.NoError(err)
+	defer resp.Body.Close()
+	defer sess.CloseWithError(0, "client closed")
+
+	resp2, sess2, err := dialer.Dial(context.Background(), "https://localhost:45678", header)
+	require.Error(err)
+	defer resp2.Body.Close()
+	require.Equal(http.StatusConflict, resp2.StatusCode)
+	require.Nil(sess2)
+}
+
+func TestPortConfilct(t *testing.T) {
+	require := require.New(t)
+	sigA, err := secret.GenerateSig(&model.MessageBlock{
+		UserName:  "a",
+		ExpiredAt: time.Now().Add(time.Hour).Unix(),
+	})
+	require.NoError(err)
+
+	sigB, err := secret.GenerateSig(&model.MessageBlock{
+		UserName:  "b",
+		ExpiredAt: time.Now().Add(time.Hour).Unix(),
+	})
+	require.NoError(err)
+
+	headerA := make(http.Header)
+	headerA.Add("X-Request-Msg", sigA)
+	headerA.Add("X-Port", "25565")
+	respA, sessA, err := dialer.Dial(context.Background(), "https://localhost:45678", headerA)
+	require.NoError(err)
+	defer respA.Body.Close()
+	defer sessA.CloseWithError(0, "client closed")
+
+	headerB := make(http.Header)
+	headerB.Add("X-Request-Msg", sigB)
+	headerB.Add("X-Port", "25565")
+	respB, sessB, err := dialer.Dial(context.Background(), "https://localhost:45678", headerB)
+	require.Error(err)
+	require.Equal(http.StatusInternalServerError, respB.StatusCode)
+	require.Nil(sessB)
+	respB.Body.Close()
+}
+
+func TestInvalidUser(t *testing.T) {
+	require := require.New(t)
+	sig, err := secret.GenerateSig(&model.MessageBlock{
+		UserName:  "test",
+		ExpiredAt: time.Now().Add(-time.Hour).Unix(),
+	})
+	require.NoError(err)
+
+	header := make(http.Header)
+	header.Add("X-Request-Msg", sig)
+	header.Add("X-Port", "25565")
+	resp, sess, err := dialer.Dial(context.Background(), "https://localhost:45678", header)
+	require.Error(err)
+	require.Equal(http.StatusUnauthorized, resp.StatusCode)
+	require.Nil(sess)
+	resp.Body.Close()
+
+	header = make(http.Header)
+	header.Add("X-Port", "25565")
+	resp, sess, err = dialer.Dial(context.Background(), "https://localhost:45678", header)
+	require.Error(err)
+	require.Equal(http.StatusBadRequest, resp.StatusCode)
+	require.Nil(sess)
+	resp.Body.Close()
+
+	client := &http.Client{
+		Transport: &http3.Transport{
+			TLSClientConfig: dialer.TLSClientConfig,
+		},
+	}
+	resp, err = client.Get("https://localhost:45678")
+	require.NoError(err)
+	defer resp.Body.Close()
+}
+
+func TestRandomPort(t *testing.T) {
+	require := require.New(t)
+	sig, err := secret.GenerateSig(&model.MessageBlock{
+		UserName:  "test",
+		ExpiredAt: time.Now().Add(time.Hour).Unix(),
+	})
+	require.NoError(err)
+
+	header := make(http.Header)
+	header.Add("X-Request-Msg", sig)
+	resp, sess, err := dialer.Dial(context.Background(), "https://localhost:45678", header)
+	require.NoError(err)
+	defer resp.Body.Close()
+	defer sess.CloseWithError(0, "client closed")
+	var buf [32]byte
+	n, err := resp.Body.Read(buf[:])
+	require.NoError(err)
+	port, err := strconv.Atoi(string(buf[:n]))
+	require.NoError(err)
+	require.NotEqual(0, port)
+
+	conn, err := net.Dial("tcp", fmt.Sprintf("localhost:%d", port))
+	require.NoError(err)
+	defer conn.Close()
 }
