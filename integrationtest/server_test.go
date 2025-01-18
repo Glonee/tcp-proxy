@@ -77,7 +77,7 @@ func TestConnect(t *testing.T) {
 	resp, sess, err := dialer.Dial(context.Background(), "https://localhost:45678", header)
 	require.NoError(err)
 	defer resp.Body.Close()
-	defer sess.CloseWithError(0, "client closed")
+	defer sess.CloseWithError(0, "client closed") //nolint:errcheck
 	var buf [32]byte
 	n, err := resp.Body.Read(buf[:])
 	require.NoError(err)
@@ -147,7 +147,7 @@ func TestUserConflict(t *testing.T) {
 	resp, sess, err := dialer.Dial(context.Background(), "https://localhost:45678", header)
 	require.NoError(err)
 	defer resp.Body.Close()
-	defer sess.CloseWithError(0, "client closed")
+	defer sess.CloseWithError(0, "client closed") //nolint:errcheck
 
 	resp2, sess2, err := dialer.Dial(context.Background(), "https://localhost:45678", header)
 	require.Error(err)
@@ -176,7 +176,7 @@ func TestPortConfilct(t *testing.T) {
 	respA, sessA, err := dialer.Dial(context.Background(), "https://localhost:45678", headerA)
 	require.NoError(err)
 	defer respA.Body.Close()
-	defer sessA.CloseWithError(0, "client closed")
+	defer sessA.CloseWithError(0, "client closed") //nolint:errcheck
 
 	headerB := make(http.Header)
 	headerB.Add("X-Request-Msg", sigB)
@@ -236,7 +236,7 @@ func TestRandomPort(t *testing.T) {
 	resp, sess, err := dialer.Dial(context.Background(), "https://localhost:45678", header)
 	require.NoError(err)
 	defer resp.Body.Close()
-	defer sess.CloseWithError(0, "client closed")
+	defer sess.CloseWithError(0, "client closed") //nolint:errcheck
 	var buf [32]byte
 	n, err := resp.Body.Read(buf[:])
 	require.NoError(err)
