@@ -37,7 +37,6 @@ func main() {
 		},
 	}
 	http.Handle("/", &handler.ConnHandler{WebTransportServer: &s})
-	go http.Serve(manager.Listener(), nil)
 	err := s.ListenAndServe()
 	if err != nil {
 		log.Printf("ListenAndServe: %v", err)

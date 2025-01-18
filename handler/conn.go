@@ -63,7 +63,7 @@ func (h *ConnHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer listener.Close()
-	w.Write([]byte(listener.Addr().String()))
+	w.Write([]byte(strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)))
 
 	sess, err := h.WebTransportServer.Upgrade(w, r)
 	if err != nil {

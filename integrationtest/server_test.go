@@ -78,7 +78,7 @@ func TestConnect(t *testing.T) {
 	var buf [32]byte
 	n, err := resp.Body.Read(buf[:])
 	require.NoError(err)
-	t.Log(string(buf[:n]))
+	require.Equal("25565", string(buf[:n]))
 	var oneByte [1]byte
 
 	go func() {
