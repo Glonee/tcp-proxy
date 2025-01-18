@@ -19,6 +19,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: stable
+      - name: Generate necessary files
+        run: go generate ./...
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v6
         with:
