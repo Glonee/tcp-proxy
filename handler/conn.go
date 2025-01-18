@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -63,7 +64,12 @@ func (h *ConnHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer listener.Close()
-	w.Write([]byte(strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)))
+	_, err = w.Write([]byte(strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)))
+	if err != nil {
+		log.Printf("failed to sned port: %v", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
 
 	sess, err := h.WebTransportServer.Upgrade(w, r)
 	if err != nil {
@@ -102,14 +108,19 @@ func ServeStream(session *webtransport.Session, listener *net.TCPListener) {
 				conn.Close()
 				continue
 			}
-			go func() {
+			go func(s, c io.ReadWriteCloser) {
+				defer s.Close()
+				defer c.Close()
 				// the peer can know the stream exists only if it received something from it
-				stream.Write([]byte{0})
-				err := utils.Pipe(conn, stream)
+				_, err := s.Write([]byte{0})
+				if err != nil {
+					return
+				}
+				err = utils.Pipe(c, s)
 				if err != nil {
 					log.Printf("failed to pipe: %v", err)
 				}
-			}()
+			}(stream, conn)
 		}
 	}
 }

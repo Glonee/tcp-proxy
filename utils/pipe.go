@@ -6,9 +6,7 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-func Pipe(a, b io.ReadWriteCloser) error {
-	defer a.Close()
-	defer b.Close()
+func Pipe(a, b io.ReadWriter) error {
 	var eg errgroup.Group
 	eg.Go(func() error {
 		_, err := io.Copy(a, b)

@@ -40,5 +40,8 @@ func main() {
 		log.Fatalf("Failed to create signature file: %v", err)
 	}
 	defer file.Close()
-	file.WriteString(sigStr)
+	_, err = file.WriteString(sigStr)
+	if err != nil {
+		log.Fatalf("Failed to create signature file: %v", err)
+	}
 }
