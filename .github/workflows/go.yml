@@ -23,5 +23,11 @@ jobs:
                 go-version: ${{ matrix.go }}
             - name: Test
               run: |
+                go version
                 go generate ./...
                 go test -v -coverprofile coverage.txt -covermode atomic ./...
+            - name: Upload coverage reports to Codecov
+              uses: codecov/codecov-action@v5
+              if: matrix.go == '1.23' && matrix.os == 'ubuntu-latest'
+              with:
+                files: coverage.txt
