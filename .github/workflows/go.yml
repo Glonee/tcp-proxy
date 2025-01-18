@@ -31,3 +31,4 @@ jobs:
               if: matrix.go == '1.23' && matrix.os == 'ubuntu-latest'
               with:
                 files: coverage.txt
+                token: ${{ secrets.CODECOV_TOKEN }}
