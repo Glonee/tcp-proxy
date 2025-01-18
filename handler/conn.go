@@ -77,7 +77,7 @@ func (h *ConnHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	defer sess.CloseWithError(0, "server closed")
+	defer sess.CloseWithError(0, "server closed") //nolint:errcheck
 	ServeStream(sess, listener)
 }
 
