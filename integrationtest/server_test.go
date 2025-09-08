@@ -68,7 +68,7 @@ func TestMain(m *testing.M) {
 func TestConnect(t *testing.T) {
 	require := require.New(t)
 	sig, err := secret.GenerateSig(&model.MessageBlock{
-		UserName:  "test",
+		UserName:  "test1",
 		ExpiredAt: time.Now().Add(time.Hour).Unix(),
 	})
 	require.NoError(err)
@@ -137,7 +137,7 @@ func TestConnect(t *testing.T) {
 func TestUserConflict(t *testing.T) {
 	require := require.New(t)
 	sig, err := secret.GenerateSig(&model.MessageBlock{
-		UserName:  "test",
+		UserName:  "test2",
 		ExpiredAt: time.Now().Add(time.Hour).Unix(),
 	})
 	require.NoError(err)
@@ -192,7 +192,7 @@ func TestPortConfilct(t *testing.T) {
 func TestInvalidUser(t *testing.T) {
 	require := require.New(t)
 	sig, err := secret.GenerateSig(&model.MessageBlock{
-		UserName:  "test",
+		UserName:  "test3",
 		ExpiredAt: time.Now().Add(-time.Hour).Unix(),
 	})
 	require.NoError(err)
@@ -227,7 +227,7 @@ func TestInvalidUser(t *testing.T) {
 func TestRandomPort(t *testing.T) {
 	require := require.New(t)
 	sig, err := secret.GenerateSig(&model.MessageBlock{
-		UserName:  "test",
+		UserName:  "test4",
 		ExpiredAt: time.Now().Add(time.Hour).Unix(),
 	})
 	require.NoError(err)
