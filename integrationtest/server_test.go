@@ -61,6 +61,7 @@ func TestMain(m *testing.M) {
 			panic(err)
 		}
 	}()
+	defer s.Close()
 	m.Run()
 }
 
@@ -143,7 +144,7 @@ func TestUserConflict(t *testing.T) {
 
 	header := make(http.Header)
 	header.Add("X-Request-Msg", sig)
-	header.Add("X-Port", "25565")
+	header.Add("X-Port", "25566")
 	resp, sess, err := dialer.Dial(context.Background(), "https://localhost:45678", header)
 	require.NoError(err)
 	defer resp.Body.Close()
@@ -172,7 +173,7 @@ func TestPortConfilct(t *testing.T) {
 
 	headerA := make(http.Header)
 	headerA.Add("X-Request-Msg", sigA)
-	headerA.Add("X-Port", "25565")
+	headerA.Add("X-Port", "25567")
 	respA, sessA, err := dialer.Dial(context.Background(), "https://localhost:45678", headerA)
 	require.NoError(err)
 	defer respA.Body.Close()
@@ -180,7 +181,7 @@ func TestPortConfilct(t *testing.T) {
 
 	headerB := make(http.Header)
 	headerB.Add("X-Request-Msg", sigB)
-	headerB.Add("X-Port", "25565")
+	headerB.Add("X-Port", "25567")
 	respB, sessB, err := dialer.Dial(context.Background(), "https://localhost:45678", headerB)
 	require.Error(err)
 	require.Equal(http.StatusInternalServerError, respB.StatusCode)
