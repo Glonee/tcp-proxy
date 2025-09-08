@@ -22,6 +22,4 @@ jobs:
       - name: Generate necessary files
         run: go generate ./...
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v6
-        with:
-          version: v1.60
+        uses: golangci/golangci-lint-action@v8
