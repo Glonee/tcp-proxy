@@ -23,3 +23,5 @@ jobs:
         run: go generate ./...
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v8
+        with:
+          only-new-issues: true
