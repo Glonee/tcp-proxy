@@ -24,7 +24,7 @@ jobs:
               run: |
                 go version
                 go generate ./...
-                go test -v -coverprofile coverage.txt -covermode atomic ./...
+                go test ./... -coverprofile=coverage.txt -coverpkg=./... -covermode=atomic -v
             - name: Upload coverage reports to Codecov
               uses: codecov/codecov-action@v5
               if: matrix.os == 'ubuntu-latest'
