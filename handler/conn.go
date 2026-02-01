@@ -64,12 +64,7 @@ func (h *ConnHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer listener.Close()
-	_, err = w.Write([]byte(strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)))
-	if err != nil {
-		log.Printf("failed to sned port: %v", err)
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	}
+	w.Header().Set("X-Assigned-Port", strconv.Itoa(listener.Addr().(*net.TCPAddr).Port))
 
 	sess, err := h.WebTransportServer.Upgrade(w, r)
 	if err != nil {

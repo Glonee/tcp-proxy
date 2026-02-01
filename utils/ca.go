@@ -10,6 +10,7 @@ import (
 	"crypto/x509/pkix"
 	"math"
 	"math/big"
+	"net"
 	"time"
 )
 
@@ -28,7 +29,17 @@ func MakeupCert(priv *ecdsa.PrivateKey, pub crypto.PublicKey, parent *x509.Certi
 		caTemplate.IsCA = true
 		caTemplate.KeyUsage = x509.KeyUsageCRLSign | x509.KeyUsageCertSign
 	} else {
-		caTemplate.DNSNames = DNSNames
+		var dnsNames []string
+		var ipAddresses []net.IP
+		for _, name := range DNSNames {
+			if ip := net.ParseIP(name); ip != nil {
+				ipAddresses = append(ipAddresses, ip)
+			} else {
+				dnsNames = append(dnsNames, name)
+			}
+		}
+		caTemplate.DNSNames = dnsNames
+		caTemplate.IPAddresses = ipAddresses
 		caTemplate.KeyUsage = x509.KeyUsageDigitalSignature
 		caTemplate.ExtKeyUsage = keyUsage
 	}
