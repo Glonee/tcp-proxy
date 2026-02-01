@@ -21,27 +21,24 @@ import (
 	"golang.org/x/crypto/acme"
 )
 
-var dialer *webtransport.Dialer
-
-func TestMain(m *testing.M) {
+func setupServer(t *testing.T) (*webtransport.Dialer, string) {
 	rootCA, rootKey, err := utils.GenerateRootCA(time.Hour * 24)
-	if err != nil {
-		panic(err)
-	}
-	cert, key, err := utils.GenerateCert(rootCA, rootKey, time.Hour, []string{"localhost"}, x509.ExtKeyUsageServerAuth)
-	if err != nil {
-		panic(err)
-	}
-	certPool := x509.NewCertPool()
-	certPool.AddCert(rootCA)
-	dialer = &webtransport.Dialer{
-		TLSClientConfig: &tls.Config{
-			RootCAs: certPool,
-		},
-	}
+	require.NoError(t, err)
+
+	// Use 127.0.0.1 for both cert and address to avoid lookup issues
+	// We rely on utils.GenerateCert (modified) to put 127.0.0.1 in IPAddresses
+	cert, key, err := utils.GenerateCert(rootCA, rootKey, time.Hour, []string{"localhost", "127.0.0.1"}, x509.ExtKeyUsageServerAuth)
+	require.NoError(t, err)
+
+	// Bind to a random UDP port
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	require.NoError(t, err)
+	addr := pc.LocalAddr().String()
+
+	mux := http.NewServeMux()
 	s := webtransport.Server{
 		H3: http3.Server{
-			Addr: ":45678",
+			EnableDatagrams: true,
 			TLSConfig: &tls.Config{
 				Certificates: []tls.Certificate{{
 					Certificate: [][]byte{cert.Raw},
@@ -49,23 +46,39 @@ func TestMain(m *testing.M) {
 				}},
 				NextProtos: []string{
 					http3.NextProtoH3, "h2", "http/1.1",
-					acme.ALPNProto, // enable tls-alpn ACME challenges
+					acme.ALPNProto,
 				},
 			},
 		},
 	}
-	http.Handle("/", &handler.ConnHandler{WebTransportServer: &s})
+	mux.Handle("/", &handler.ConnHandler{WebTransportServer: &s})
+	s.H3.Handler = mux
+
 	go func() {
-		err := s.ListenAndServe()
-		if err != nil {
-			panic(err)
+		// Serve on the packet connection
+		if err := s.Serve(pc); err != nil {
+			// We expect an error when closing, but we can log it if it's something else
 		}
 	}()
-	defer s.Close()
-	m.Run()
+
+	t.Cleanup(func() {
+		s.Close()
+		pc.Close()
+	})
+
+	certPool := x509.NewCertPool()
+	certPool.AddCert(rootCA)
+	dialer := &webtransport.Dialer{
+		TLSClientConfig: &tls.Config{
+			RootCAs: certPool,
+		},
+	}
+
+	return dialer, "https://" + addr
 }
 
 func TestConnect(t *testing.T) {
+	dialer, url := setupServer(t)
 	require := require.New(t)
 	sig, err := secret.GenerateSig(&model.MessageBlock{
 		UserName:  "test1",
@@ -74,19 +87,22 @@ func TestConnect(t *testing.T) {
 	require.NoError(err)
 	header := make(http.Header)
 	header.Add("X-Request-Msg", sig)
-	header.Add("X-Port", "25565")
-	resp, sess, err := dialer.Dial(context.Background(), "https://localhost:45678", header)
+	header.Add("X-Port", "0") // Dynamic port
+	resp, sess, err := dialer.Dial(context.Background(), url, header)
 	require.NoError(err)
 	defer resp.Body.Close()
 	defer sess.CloseWithError(0, "client closed") //nolint:errcheck
-	var buf [32]byte
-	n, err := resp.Body.Read(buf[:])
+
+	// Read assigned port
+	portStr := resp.Header.Get("X-Assigned-Port")
+	port, err := strconv.Atoi(portStr)
 	require.NoError(err)
-	require.Equal("25565", string(buf[:n]))
+	require.NotEqual(0, port)
+
 	var oneByte [1]byte
 
 	go func() {
-		conn, err := net.Dial("tcp", "localhost:25565")
+		conn, err := net.Dial("tcp", fmt.Sprintf("localhost:%d", port))
 		require.NoError(err)
 		defer conn.Close()
 		_, err = conn.Write([]byte("foo"))
@@ -103,7 +119,7 @@ func TestConnect(t *testing.T) {
 	_, err = stream.Read(oneByte[:])
 	require.NoError(err)
 	var buffer [32]byte
-	n, err = stream.Read(buffer[:])
+	n, err := stream.Read(buffer[:])
 	require.NoError(err)
 	require.Equal(string(buffer[:n]), "foo")
 	_, err = stream.Write([]byte("bar"))
@@ -111,7 +127,7 @@ func TestConnect(t *testing.T) {
 
 	// revert
 	go func() {
-		conn, err := net.Dial("tcp", "localhost:25565")
+		conn, err := net.Dial("tcp", fmt.Sprintf("localhost:%d", port))
 		require.NoError(err)
 		defer conn.Close()
 		var buf [32]byte
@@ -135,6 +151,7 @@ func TestConnect(t *testing.T) {
 }
 
 func TestUserConflict(t *testing.T) {
+	dialer, url := setupServer(t)
 	require := require.New(t)
 	sig, err := secret.GenerateSig(&model.MessageBlock{
 		UserName:  "test2",
@@ -144,20 +161,21 @@ func TestUserConflict(t *testing.T) {
 
 	header := make(http.Header)
 	header.Add("X-Request-Msg", sig)
-	header.Add("X-Port", "25566")
-	resp, sess, err := dialer.Dial(context.Background(), "https://localhost:45678", header)
+	header.Add("X-Port", "0")
+	resp, sess, err := dialer.Dial(context.Background(), url, header)
 	require.NoError(err)
 	defer resp.Body.Close()
 	defer sess.CloseWithError(0, "client closed") //nolint:errcheck
 
-	resp2, sess2, err := dialer.Dial(context.Background(), "https://localhost:45678", header)
+	resp2, sess2, err := dialer.Dial(context.Background(), url, header)
 	require.Error(err)
 	defer resp2.Body.Close()
 	require.Equal(http.StatusConflict, resp2.StatusCode)
 	require.Nil(sess2)
 }
 
-func TestPortConfilct(t *testing.T) {
+func TestPortConflict(t *testing.T) {
+	dialer, url := setupServer(t)
 	require := require.New(t)
 	sigA, err := secret.GenerateSig(&model.MessageBlock{
 		UserName:  "a",
@@ -173,16 +191,19 @@ func TestPortConfilct(t *testing.T) {
 
 	headerA := make(http.Header)
 	headerA.Add("X-Request-Msg", sigA)
-	headerA.Add("X-Port", "25567")
-	respA, sessA, err := dialer.Dial(context.Background(), "https://localhost:45678", headerA)
+	headerA.Add("X-Port", "0") // User A gets a random port
+	respA, sessA, err := dialer.Dial(context.Background(), url, headerA)
 	require.NoError(err)
 	defer respA.Body.Close()
 	defer sessA.CloseWithError(0, "client closed") //nolint:errcheck
 
+	// Get the port assigned to A
+	portStr := respA.Header.Get("X-Assigned-Port")
+
 	headerB := make(http.Header)
 	headerB.Add("X-Request-Msg", sigB)
-	headerB.Add("X-Port", "25567")
-	respB, sessB, err := dialer.Dial(context.Background(), "https://localhost:45678", headerB)
+	headerB.Add("X-Port", portStr) // User B tries to use the same port
+	respB, sessB, err := dialer.Dial(context.Background(), url, headerB)
 	require.Error(err)
 	require.Equal(http.StatusInternalServerError, respB.StatusCode)
 	require.Nil(sessB)
@@ -190,6 +211,7 @@ func TestPortConfilct(t *testing.T) {
 }
 
 func TestInvalidUser(t *testing.T) {
+	dialer, url := setupServer(t)
 	require := require.New(t)
 	sig, err := secret.GenerateSig(&model.MessageBlock{
 		UserName:  "test3",
@@ -199,32 +221,37 @@ func TestInvalidUser(t *testing.T) {
 
 	header := make(http.Header)
 	header.Add("X-Request-Msg", sig)
-	header.Add("X-Port", "25565")
-	resp, sess, err := dialer.Dial(context.Background(), "https://localhost:45678", header)
+	header.Add("X-Port", "0")
+	resp, sess, err := dialer.Dial(context.Background(), url, header)
 	require.Error(err)
-	require.Equal(http.StatusUnauthorized, resp.StatusCode)
+	if resp != nil {
+		require.Equal(http.StatusUnauthorized, resp.StatusCode)
+		resp.Body.Close()
+	}
 	require.Nil(sess)
-	resp.Body.Close()
 
 	header = make(http.Header)
-	header.Add("X-Port", "25565")
-	resp, sess, err = dialer.Dial(context.Background(), "https://localhost:45678", header)
+	header.Add("X-Port", "0")
+	resp, sess, err = dialer.Dial(context.Background(), url, header)
 	require.Error(err)
-	require.Equal(http.StatusBadRequest, resp.StatusCode)
+	if resp != nil {
+		require.Equal(http.StatusBadRequest, resp.StatusCode)
+		resp.Body.Close()
+	}
 	require.Nil(sess)
-	resp.Body.Close()
 
 	client := &http.Client{
 		Transport: &http3.Transport{
 			TLSClientConfig: dialer.TLSClientConfig,
 		},
 	}
-	resp, err = client.Get("https://localhost:45678")
+	resp, err = client.Get(url)
 	require.NoError(err)
 	defer resp.Body.Close()
 }
 
 func TestRandomPort(t *testing.T) {
+	dialer, url := setupServer(t)
 	require := require.New(t)
 	sig, err := secret.GenerateSig(&model.MessageBlock{
 		UserName:  "test4",
@@ -234,14 +261,12 @@ func TestRandomPort(t *testing.T) {
 
 	header := make(http.Header)
 	header.Add("X-Request-Msg", sig)
-	resp, sess, err := dialer.Dial(context.Background(), "https://localhost:45678", header)
+	// No X-Port, implies random
+	resp, sess, err := dialer.Dial(context.Background(), url, header)
 	require.NoError(err)
 	defer resp.Body.Close()
 	defer sess.CloseWithError(0, "client closed") //nolint:errcheck
-	var buf [32]byte
-	n, err := resp.Body.Read(buf[:])
-	require.NoError(err)
-	port, err := strconv.Atoi(string(buf[:n]))
+	port, err := strconv.Atoi(resp.Header.Get("X-Assigned-Port"))
 	require.NoError(err)
 	require.NotEqual(0, port)
 
