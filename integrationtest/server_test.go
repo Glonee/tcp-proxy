@@ -238,6 +238,18 @@ func TestInvalidUser(t *testing.T) {
 	}
 	require.Nil(sess)
 
+	// Malformed X-Request-Msg
+	header = make(http.Header)
+	header.Add("X-Request-Msg", "malformed")
+	header.Add("X-Port", "0")
+	resp, sess, err = dialer.Dial(context.Background(), url, header)
+	require.Error(err)
+	if resp != nil {
+		require.Equal(http.StatusUnauthorized, resp.StatusCode)
+		_ = resp.Body.Close()
+	}
+	require.Nil(sess)
+
 	client := &http.Client{
 		Transport: &http3.Transport{
 			TLSClientConfig: dialer.TLSClientConfig,
