@@ -205,7 +205,7 @@ func TestPortConflict(t *testing.T) {
 	require.Error(err)
 	require.Equal(http.StatusInternalServerError, respB.StatusCode)
 	require.Nil(sessB)
-	respB.Body.Close()
+	_ = respB.Body.Close()
 }
 
 func TestInvalidUser(t *testing.T) {
@@ -224,7 +224,7 @@ func TestInvalidUser(t *testing.T) {
 	require.Error(err)
 	if resp != nil {
 		require.Equal(http.StatusUnauthorized, resp.StatusCode)
-		resp.Body.Close()
+		_ = resp.Body.Close()
 	}
 	require.Nil(sess)
 
@@ -234,7 +234,7 @@ func TestInvalidUser(t *testing.T) {
 	require.Error(err)
 	if resp != nil {
 		require.Equal(http.StatusBadRequest, resp.StatusCode)
-		resp.Body.Close()
+		_ = resp.Body.Close()
 	}
 	require.Nil(sess)
 
