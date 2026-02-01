@@ -56,14 +56,12 @@ func setupServer(t *testing.T) (*webtransport.Dialer, string) {
 
 	go func() {
 		// Serve on the packet connection
-		if err := s.Serve(pc); err != nil {
-			// We expect an error when closing, but we can log it if it's something else
-		}
+		_ = s.Serve(pc)
 	}()
 
 	t.Cleanup(func() {
-		s.Close()
-		pc.Close()
+		_ = s.Close()
+		_ = pc.Close()
 	})
 
 	certPool := x509.NewCertPool()
