@@ -68,16 +68,3 @@ Securely send the `.sig` file to the user. The credential is a bearer token that
 ### Client Usage
 
 Clients authenticate by sending the signature in the `X-Request-Msg` header when establishing a WebTransport connection.
-
-## Security
-
-- **Ed25519 signatures** - Each credential is cryptographically signed and cannot be forged
-- **Time-limited** - Credentials expire after the configured period
-- **Per-deployment keys** - Each server instance has unique keys, providing isolation
-- **TLS 1.3** - All transport is encrypted (mandatory in WebTransport)
-
-**Important**: 
-- Never commit `priv.pem` to version control
-- The included PEM files are test fixtures only
-- Always generate new keys for production deployments
-- Protect `.sig` files - anyone with the file can authenticate until expiration
