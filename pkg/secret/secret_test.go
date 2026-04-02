@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Glonee/tcp-proxy/model"
+	"github.com/Glonee/tcp-proxy/pkg/model"
 	"github.com/stretchr/testify/require"
 )
 

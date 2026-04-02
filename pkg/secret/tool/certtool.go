@@ -6,16 +6,27 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Glonee/tcp-proxy/model"
-	"github.com/Glonee/tcp-proxy/secret"
+	"github.com/Glonee/tcp-proxy/pkg/model"
+	"github.com/Glonee/tcp-proxy/pkg/secret"
 )
 
 func main() {
-	if len(os.Args) != 3 {
-		log.Fatalf("Usage: %s <priv.pem> <username> <valid days>", os.Args[0])
+	if len(os.Args) < 3 || len(os.Args) > 4 {
+		log.Fatalf("Usage: %s <username> <valid days> [priv.pem]", os.Args[0])
 	}
 	username := os.Args[1]
 	validDays := os.Args[2]
+	
+	if len(os.Args) == 4 {
+		privPath := os.Args[3]
+		pemBytes, err := os.ReadFile(privPath)
+		if err != nil {
+			log.Fatalf("Failed to read private key: %v", err)
+		}
+		if err := secret.SetPrivateKey(pemBytes); err != nil {
+			log.Fatalf("Failed to set private key: %v", err)
+		}
+	}
 	days, err := strconv.Atoi(validDays)
 	if err != nil {
 		log.Fatalf("Failed to parse valid days: %v", err)

@@ -7,25 +7,48 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"strings"
+	"sync"
 
-	"github.com/Glonee/tcp-proxy/model"
+	"github.com/Glonee/tcp-proxy/pkg/model"
 )
 
 //go:embed priv.pem
 var privPEM []byte
-var privateKey ed25519.PrivateKey
+var (
+	privateKey ed25519.PrivateKey
+	sigMu      sync.RWMutex
+)
 
 func init() {
-	priv, _ := pem.Decode(privPEM)
-	privKey, err := x509.ParsePKCS8PrivateKey(priv.Bytes)
-	if err != nil {
+	if err := SetPrivateKey(privPEM); err != nil {
 		panic(err)
 	}
-	privateKey = privKey.(ed25519.PrivateKey)
+}
+
+func SetPrivateKey(pemBytes []byte) error {
+	sigMu.Lock()
+	defer sigMu.Unlock()
+	block, _ := pem.Decode(pemBytes)
+	if block == nil {
+		return fmt.Errorf("failed to decode PEM block")
+	}
+	priv, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return err
+	}
+	var ok bool
+	privateKey, ok = priv.(ed25519.PrivateKey)
+	if !ok {
+		return fmt.Errorf("not an ed25519 private key")
+	}
+	return nil
 }
 
 func GenerateSig(msg *model.MessageBlock) (string, error) {
+	sigMu.RLock()
+	defer sigMu.RUnlock()
 	msgBytes, err := json.Marshal(msg)
 	if err != nil {
 		return "", err

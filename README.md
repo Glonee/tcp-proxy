@@ -1,70 +1,79 @@
-# TCP-Proxy
-[![codecov](https://codecov.io/gh/Glonee/tcp-proxy/graph/badge.svg?token=tGcibjrLmv)](https://codecov.io/gh/Glonee/tcp-proxy)
+# Enterprise TCP Proxy
 [![Test](https://github.com/Glonee/tcp-proxy/actions/workflows/go.yml/badge.svg)](https://github.com/Glonee/tcp-proxy/actions/workflows/go.yml)
 
-This is a simple TCP proxy based on WebTransport, providing secure tunneling of TCP connections over QUIC.
+A production-ready TCP proxy based on WebTransport, providing secure, high-performance tunneling of TCP connections over QUIC.
 
 ## Features
 
-- **WebTransport/QUIC** - Modern transport protocol with multiplexing and 0-RTT
-- **Automatic TLS** - Let's Encrypt certificate provisioning via ACME
-- **Ed25519 Authentication** - Cryptographically signed, time-limited credentials
-- **Reverse Tunneling** - Expose local TCP services through the proxy server
+- **Modern Transport:** WebTransport over HTTP/3 (QUIC) for low latency, multiplexing, and 0-RTT.
+- **Enterprise Ready:** Structured logging (`slog`), Prometheus metrics, and graceful shutdown.
+- **Configuration:** Environment variable and file-based configuration using `viper`.
+- **Automatic TLS:** Zero-config HTTPS with Let's Encrypt (`autocert`).
+- **Cryptographic Auth:** Ed25519-signed, time-limited tokens for secure access.
+- **CLI Client:** Robust client implementation using `cobra` for easy tunneling.
+- **Observability:** Built-in metrics server for monitoring active connections, streams, and throughput.
+
+## Project Structure
+
+- `cmd/server`: The proxy server entry point.
+- `cmd/client`: The proxy client CLI.
+- `pkg/telemetry`: Logging and Prometheus metrics.
+- `pkg/config`: Configuration management.
+- `pkg/handler`: WebTransport and TCP stream handling logic.
+- `pkg/secret`: Cryptographic signing and verification.
 
 ## Setup
 
 ### 1. Generate Keys
 
-Each deployment requires unique cryptographic keys. Generate them before building:
+Generate unique Ed25519 keys for your deployment:
 
 ```bash
-go generate ./...
+go generate ./pkg/secret/...
 ```
-
-This creates:
-- `secret/priv.pem` - Private key (keep secure, never commit)
-- `secret/pub.pem` - Public key (embedded in binary)
 
 ### 2. Build
 
-```bash
-go build -o tcp-proxy
-```
+Build both the server and client:
 
-The public key is embedded into the binary at build time. Each binary is cryptographically unique to its key pair.
+```bash
+go build -o bin/server ./cmd/server
+go build -o bin/client ./cmd/client
+```
 
 ### 3. Run Server
 
-```bash
-./tcp-proxy example.com
-```
-
-The server will:
-- Listen on port 443
-- Automatically obtain a Let's Encrypt certificate for the domain
-- Accept authenticated WebTransport connections
-
-## Authentication
-
-### Generate User Credentials
-
-Create time-limited credentials for users:
+The server requires a domain for ACME (Let's Encrypt).
 
 ```bash
-go run secret/tool/certtool.go <username> <valid_days>
+DOMAIN=example.com PORT=443 METRICS_PORT=9090 ./bin/server
 ```
 
-Example:
+**Environment Variables:**
+- `DOMAIN`: (Required) The domain name for TLS certificates.
+- `PORT`: Server port (default: 443).
+- `METRICS_PORT`: Prometheus metrics port (default: 9090).
+- `LOG_LEVEL`: `debug`, `info`, `warn`, `error` (default: `info`).
+
+### 4. Run Client
+
+Generate a credential for a user:
+
 ```bash
-go run secret/tool/certtool.go alice 30
+go run pkg/secret/tool/certtool.go <username> <valid_days>
 ```
 
-This creates `alice.sig` - a cryptographically signed credential valid for 30 days.
+Connect the client to the server to expose a local service (e.g., `localhost:8080`) on a remote port:
 
-### Distribute Credentials
+```bash
+./bin/client --server https://example.com --user <username> --target localhost:8080 --port 80
+```
 
-Securely send the `.sig` file to the user. The credential is a bearer token that allows authentication.
+## Telemetry
 
-### Client Usage
+The server exposes Prometheus metrics on `:9090/metrics`:
+- `tcp_proxy_connections_active`: Gauge of active WebTransport sessions.
+- `tcp_proxy_streams_active`: Gauge of active proxied TCP streams.
+- `tcp_proxy_bytes_total`: Counter of bytes transferred (upload/download).
 
-Clients authenticate by sending the signature in the `X-Request-Msg` header when establishing a WebTransport connection.
+Health check is available at `https://example.com/health`.

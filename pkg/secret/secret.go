@@ -7,27 +7,50 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"strings"
+	"sync"
 	"time"
 
-	"github.com/Glonee/tcp-proxy/model"
+	"github.com/Glonee/tcp-proxy/pkg/model"
 )
 
-//go:generate go run github.com/Glonee/tcp-proxy/secret/gen
+//go:generate go run github.com/Glonee/tcp-proxy/pkg/secret/gen
 //go:embed pub.pem
 var pubPEM []byte
-var publicKey ed25519.PublicKey
+var (
+	publicKey ed25519.PublicKey
+	mu        sync.RWMutex
+)
 
 func init() {
-	pubKey, _ := pem.Decode(pubPEM)
-	pub, err := x509.ParsePKIXPublicKey(pubKey.Bytes)
-	if err != nil {
+	if err := SetPublicKey(pubPEM); err != nil {
 		panic(err)
 	}
-	publicKey = pub.(ed25519.PublicKey)
+}
+
+func SetPublicKey(pemBytes []byte) error {
+	mu.Lock()
+	defer mu.Unlock()
+	block, _ := pem.Decode(pemBytes)
+	if block == nil {
+		return fmt.Errorf("failed to decode PEM block")
+	}
+	pub, err := x509.ParsePKIXPublicKey(block.Bytes)
+	if err != nil {
+		return err
+	}
+	var ok bool
+	publicKey, ok = pub.(ed25519.PublicKey)
+	if !ok {
+		return fmt.Errorf("not an ed25519 public key")
+	}
+	return nil
 }
 
 func Verify(message, sig []byte) bool {
+	mu.RLock()
+	defer mu.RUnlock()
 	return ed25519.Verify(publicKey, message, sig)
 }
 
