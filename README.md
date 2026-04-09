@@ -1,79 +1,48 @@
-# Enterprise TCP Proxy
-[![Test](https://github.com/Glonee/tcp-proxy/actions/workflows/go.yml/badge.svg)](https://github.com/Glonee/tcp-proxy/actions/workflows/go.yml)
+# Enterprise TCP Proxy (Rust)
 
 A production-ready TCP proxy based on WebTransport, providing secure, high-performance tunneling of TCP connections over QUIC.
 
 ## Features
 
 - **Modern Transport:** WebTransport over HTTP/3 (QUIC) for low latency, multiplexing, and 0-RTT.
-- **Enterprise Ready:** Structured logging (`slog`), Prometheus metrics, and graceful shutdown.
-- **Configuration:** Environment variable and file-based configuration using `viper`.
-- **Automatic TLS:** Zero-config HTTPS with Let's Encrypt (`autocert`).
+- **Enterprise Ready:** Structured logging (`tracing`), Prometheus metrics, and graceful shutdown.
+- **Configuration:** Environment variable and CLI-based configuration using `clap`.
+- **Automatic TLS:** Zero-config HTTPS (requires `cert.pem`/`key.pem` or generates self-signed).
 - **Cryptographic Auth:** Ed25519-signed, time-limited tokens for secure access.
-- **CLI Client:** Robust client implementation using `cobra` for easy tunneling.
+- **CLI Client:** Robust client implementation using `clap` for easy tunneling.
 - **Observability:** Built-in metrics server for monitoring active connections, streams, and throughput.
 
-## Project Structure
+## Build
 
-- `cmd/server`: The proxy server entry point.
-- `cmd/client`: The proxy client CLI.
-- `pkg/telemetry`: Logging and Prometheus metrics.
-- `pkg/config`: Configuration management.
-- `pkg/handler`: WebTransport and TCP stream handling logic.
-- `pkg/secret`: Cryptographic signing and verification.
+Build all components:
+
+```bash
+cargo build --release
+```
 
 ## Setup
 
 ### 1. Generate Keys
 
-Generate unique Ed25519 keys for your deployment:
+Generate unique Ed25519 keys (you can use the Go tool for now or use `certtool` if keys are already present).
+The project expects `pub.pem` and `priv.pem` in PKCS#8 format.
+
+### 2. Run Server
 
 ```bash
-go generate ./pkg/secret/...
+DOMAIN=example.com PORT=443 METRICS_PORT=9090 ./target/release/server
 ```
 
-### 2. Build
+### 3. Run Client
 
-Build both the server and client:
+Generate a credential:
 
 ```bash
-go build -o bin/server ./cmd/server
-go build -o bin/client ./cmd/client
+./target/release/certtool <username> <valid_days> --priv-pem priv.pem
 ```
 
-### 3. Run Server
-
-The server requires a domain for ACME (Let's Encrypt).
+Connect to the server:
 
 ```bash
-DOMAIN=example.com PORT=443 METRICS_PORT=9090 ./bin/server
+./target/release/client --server https://example.com --user <username> --target localhost:8080 --port 80
 ```
-
-**Environment Variables:**
-- `DOMAIN`: (Required) The domain name for TLS certificates.
-- `PORT`: Server port (default: 443).
-- `METRICS_PORT`: Prometheus metrics port (default: 9090).
-- `LOG_LEVEL`: `debug`, `info`, `warn`, `error` (default: `info`).
-
-### 4. Run Client
-
-Generate a credential for a user:
-
-```bash
-go run pkg/secret/tool/certtool.go <username> <valid_days>
-```
-
-Connect the client to the server to expose a local service (e.g., `localhost:8080`) on a remote port:
-
-```bash
-./bin/client --server https://example.com --user <username> --target localhost:8080 --port 80
-```
-
-## Telemetry
-
-The server exposes Prometheus metrics on `:9090/metrics`:
-- `tcp_proxy_connections_active`: Gauge of active WebTransport sessions.
-- `tcp_proxy_streams_active`: Gauge of active proxied TCP streams.
-- `tcp_proxy_bytes_total`: Counter of bytes transferred (upload/download).
-
-Health check is available at `https://example.com/health`.

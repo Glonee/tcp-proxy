@@ -6,3 +6,4 @@ priv.key
 tcp-proxy
 *.pem
 *.sig
+target/
