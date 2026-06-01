@@ -13,7 +13,7 @@ import (
 
 	"github.com/Glonee/tcp-proxy/handler"
 	"github.com/Glonee/tcp-proxy/model"
-	"github.com/Glonee/tcp-proxy/secret"
+	"github.com/Glonee/tcp-proxy/secret/signer"
 	"github.com/Glonee/tcp-proxy/utils"
 	"github.com/quic-go/quic-go/http3"
 	"github.com/quic-go/webtransport-go"
@@ -78,7 +78,7 @@ func setupServer(t *testing.T) (*webtransport.Dialer, string) {
 func TestConnect(t *testing.T) {
 	dialer, url := setupServer(t)
 	require := require.New(t)
-	sig, err := secret.GenerateSig(&model.MessageBlock{
+	sig, err := signer.GenerateSig(&model.MessageBlock{
 		UserName:  "test1",
 		ExpiredAt: time.Now().Add(time.Hour).Unix(),
 	})
@@ -151,7 +151,7 @@ func TestConnect(t *testing.T) {
 func TestUserConflict(t *testing.T) {
 	dialer, url := setupServer(t)
 	require := require.New(t)
-	sig, err := secret.GenerateSig(&model.MessageBlock{
+	sig, err := signer.GenerateSig(&model.MessageBlock{
 		UserName:  "test2",
 		ExpiredAt: time.Now().Add(time.Hour).Unix(),
 	})
@@ -175,13 +175,13 @@ func TestUserConflict(t *testing.T) {
 func TestPortConflict(t *testing.T) {
 	dialer, url := setupServer(t)
 	require := require.New(t)
-	sigA, err := secret.GenerateSig(&model.MessageBlock{
+	sigA, err := signer.GenerateSig(&model.MessageBlock{
 		UserName:  "a",
 		ExpiredAt: time.Now().Add(time.Hour).Unix(),
 	})
 	require.NoError(err)
 
-	sigB, err := secret.GenerateSig(&model.MessageBlock{
+	sigB, err := signer.GenerateSig(&model.MessageBlock{
 		UserName:  "b",
 		ExpiredAt: time.Now().Add(time.Hour).Unix(),
 	})
@@ -211,7 +211,7 @@ func TestPortConflict(t *testing.T) {
 func TestInvalidUser(t *testing.T) {
 	dialer, url := setupServer(t)
 	require := require.New(t)
-	sig, err := secret.GenerateSig(&model.MessageBlock{
+	sig, err := signer.GenerateSig(&model.MessageBlock{
 		UserName:  "test3",
 		ExpiredAt: time.Now().Add(-time.Hour).Unix(),
 	})
@@ -263,7 +263,7 @@ func TestInvalidUser(t *testing.T) {
 func TestRandomPort(t *testing.T) {
 	dialer, url := setupServer(t)
 	require := require.New(t)
-	sig, err := secret.GenerateSig(&model.MessageBlock{
+	sig, err := signer.GenerateSig(&model.MessageBlock{
 		UserName:  "test4",
 		ExpiredAt: time.Now().Add(time.Hour).Unix(),
 	})

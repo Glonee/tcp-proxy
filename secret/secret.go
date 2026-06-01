@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"strings"
 	"time"
 
@@ -20,11 +21,18 @@ var publicKey ed25519.PublicKey
 
 func init() {
 	pubKey, _ := pem.Decode(pubPEM)
+	if pubKey == nil {
+		panic(fmt.Errorf("failed to decode public key PEM"))
+	}
 	pub, err := x509.ParsePKIXPublicKey(pubKey.Bytes)
 	if err != nil {
 		panic(err)
 	}
-	publicKey = pub.(ed25519.PublicKey)
+	key, ok := pub.(ed25519.PublicKey)
+	if !ok {
+		panic(fmt.Errorf("public key is %T, not ed25519.PublicKey", pub))
+	}
+	publicKey = key
 }
 
 func Verify(message, sig []byte) bool {

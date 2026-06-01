@@ -7,6 +7,15 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+type pipeSide struct {
+	io.Reader
+	io.WriteCloser
+}
+
+func (p pipeSide) CloseWrite() error {
+	return p.Close()
+}
+
 func TestPipe(t *testing.T) {
 	r1, w1 := io.Pipe()
 	r2, w2 := io.Pipe()
@@ -17,13 +26,7 @@ func TestPipe(t *testing.T) {
 	}()
 
 	go func() {
-		err := Pipe(struct {
-			io.Reader
-			io.WriteCloser
-		}{r1, w1}, struct {
-			io.Reader
-			io.WriteCloser
-		}{r2, w2})
+		err := Pipe(pipeSide{r1, w1}, pipeSide{r2, w2})
 		assert.NoError(t, err)
 	}()
 
