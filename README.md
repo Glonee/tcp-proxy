@@ -32,6 +32,7 @@ go build -o tcp-proxy
 ```
 
 The public key is embedded into the binary at build time. Each binary is cryptographically unique to its key pair.
+The private key is used only by the credential tool and is not linked into the server binary.
 
 ### 3. Run Server
 

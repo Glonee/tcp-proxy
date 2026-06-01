@@ -4,5 +4,6 @@ priv.key
 .DS_Store
 .idea
 tcp-proxy
+target/
 *.pem
 *.sig

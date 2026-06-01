@@ -8,13 +8,16 @@ import (
 	"time"
 
 	"github.com/Glonee/tcp-proxy/model"
+	"github.com/Glonee/tcp-proxy/secret/signer"
 	"github.com/stretchr/testify/require"
 )
+
+var testPrivateKey ed25519.PrivateKey
 
 func TestMain(m *testing.M) {
 	oldPub := publicKey
 	var err error
-	publicKey, privateKey, err = ed25519.GenerateKey(rand.Reader)
+	publicKey, testPrivateKey, err = ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		panic(err)
 	}
@@ -25,20 +28,20 @@ func TestMain(m *testing.M) {
 func TestSecret(t *testing.T) {
 	require := require.New(t)
 	// test leagal sig
-	sig, err := GenerateSig(&model.MessageBlock{
+	sig, err := signer.GenerateSigWithKey(&model.MessageBlock{
 		UserName:  "test",
 		ExpiredAt: time.Now().Add(time.Hour).Unix(),
-	})
+	}, testPrivateKey)
 	require.NoError(err)
 	username, ok := VerifyRaw(sig)
 	require.True(ok)
 	require.Equal("test", username)
 
 	// test expired sig
-	sig, err = GenerateSig(&model.MessageBlock{
+	sig, err = signer.GenerateSigWithKey(&model.MessageBlock{
 		UserName:  "test",
 		ExpiredAt: time.Now().Add(-time.Hour).Unix(),
-	})
+	}, testPrivateKey)
 	require.NoError(err)
 	username, ok = VerifyRaw(sig)
 	require.False(ok)
@@ -47,11 +50,10 @@ func TestSecret(t *testing.T) {
 	// test illegal sig (wrong key)
 	_, otherSecretKey, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(err)
-	privateKey = otherSecretKey
-	sig, err = GenerateSig(&model.MessageBlock{
+	sig, err = signer.GenerateSigWithKey(&model.MessageBlock{
 		UserName:  "test",
 		ExpiredAt: time.Now().Add(time.Hour).Unix(),
-	})
+	}, otherSecretKey)
 	require.NoError(err)
 	username, ok = VerifyRaw(sig)
 	require.False(ok)
@@ -71,7 +73,7 @@ func TestSecret(t *testing.T) {
 
 	// test invalid json
 	invalidJSON := base64.RawStdEncoding.EncodeToString([]byte("{invalid}"))
-	validSig := ed25519.Sign(privateKey, []byte("{invalid}"))
+	validSig := ed25519.Sign(testPrivateKey, []byte("{invalid}"))
 	sigStr := invalidJSON + "." + base64.RawStdEncoding.EncodeToString(validSig)
 	username, ok = VerifyRaw(sigStr)
 	require.False(ok)

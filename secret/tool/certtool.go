@@ -7,12 +7,12 @@ import (
 	"time"
 
 	"github.com/Glonee/tcp-proxy/model"
-	"github.com/Glonee/tcp-proxy/secret"
+	"github.com/Glonee/tcp-proxy/secret/signer"
 )
 
 func main() {
 	if len(os.Args) != 3 {
-		log.Fatalf("Usage: %s <priv.pem> <username> <valid days>", os.Args[0])
+		log.Fatalf("Usage: %s <username> <valid days>", os.Args[0])
 	}
 	username := os.Args[1]
 	validDays := os.Args[2]
@@ -23,15 +23,12 @@ func main() {
 	if days <= 0 {
 		log.Fatalf("Valid days should be greater than 0")
 	}
-	edxpiredAt := time.Now().Add(time.Duration(days) * 24 * time.Hour).Unix()
-	if err != nil {
-		log.Fatalf("Failed to read private key: %v", err)
-	}
+	expiredAt := time.Now().Add(time.Duration(days) * 24 * time.Hour).Unix()
 	msg := &model.MessageBlock{
 		UserName:  username,
-		ExpiredAt: edxpiredAt,
+		ExpiredAt: expiredAt,
 	}
-	sigStr, err := secret.GenerateSig(msg)
+	sigStr, err := signer.GenerateSig(msg)
 	if err != nil {
 		log.Fatalf("Failed to create signature file: %v", err)
 	}

@@ -21,6 +21,7 @@ type ConnHandler struct {
 
 func (h *ConnHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodConnect || r.Proto != "webtransport" {
+		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	msg := r.Header.Get("X-Request-Msg")
@@ -80,14 +81,19 @@ func ServeStream(session *webtransport.Session, listener *net.TCPListener) {
 	tcpConnChan := make(chan *net.TCPConn)
 	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		for {
 			conn, err := listener.AcceptTCP()
 			if err != nil {
-				close(done)
 				log.Printf("failed to accept tcp connection: %v", err)
 				return
 			}
-			tcpConnChan <- conn
+			select {
+			case tcpConnChan <- conn:
+			case <-session.Context().Done():
+				conn.Close()
+				return
+			}
 		}
 	}()
 	for {
